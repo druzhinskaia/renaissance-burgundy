@@ -6,8 +6,8 @@ const RenaissanceFilms = (() => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const completed = new Set();
   const sources = {
-    regula: { file:'renaissance-regula', id:10, label:'Binova · Regula+Bluna' },
-    bluna: { file:'renaissance-bluna', id:17, label:'Binova · Bluna+Lab' },
+    regula: { file:'renaissance-regula', opening:'renaissance-regula-opening.mp4', id:10, label:'Binova · Regula+Bluna' },
+    bluna: { file:'renaissance-bluna', opening:'renaissance-bluna-opening.mp4', id:17, label:'Binova · Bluna+Lab' },
     living: { file:'renaissance-living', id:2150, label:'Giulio Marelli · Milo' },
   };
   let mediaObserver;
@@ -17,12 +17,12 @@ const RenaissanceFilms = (() => {
   function mediaMarkup(which, { primary=false, caption=true, customClass='' }={}) {
     const scene = sources[which];
     const poster = scene.file+'-final.webp';
-    const start = scene.file+'-start.webp';
+    const start = scene.opening ? poster : scene.file+'-start.webp';
     return `<figure class="rf-film ${customClass}" data-rf-film="${scene.file}" data-rf-start="${start}">
       <div class="rf-visual">
         <img class="rf-poster" src="${poster}" alt="${scene.label} в финальной композиции" ${primary?'fetchpriority="high"':'loading="lazy"'} decoding="async">
-        <video playsinline muted preload="none" aria-hidden="true" poster="${start}" data-rf-src="${scene.file}.mp4"></video>
-        <button type="button" class="rf-pause" aria-label="Поставить видео на паузу" hidden><span aria-hidden="true">Ⅱ</span></button>
+        <video playsinline muted preload="none" aria-hidden="true" poster="${start}" data-rf-src="${scene.opening || scene.file+'.mp4'}"></video>
+        <button type="button" class="rf-pause" aria-label="Поставить видео на паузу" hidden></button>
       </div>
       ${caption?`<figcaption class="rf-caption"><span>${scene.label} · визуализация</span><button type="button" class="inline-link rf-model" data-product="${scene.id}">Карточка модели</button></figcaption>`:''}
     </figure>`;
@@ -34,7 +34,7 @@ const RenaissanceFilms = (() => {
 
   function livingSection() {
     return `<section class="shell rf-living-section" id="ri-living" aria-labelledby="rf-living-title">
-      <div class="rf-heading"><div><h2 id="rf-living-title">Гостиная с Milo</h2><p>Посмотри, как диван Giulio Marelli меняет композицию комнаты.</p></div><a class="button button-dark" href="#room-plan">Примерить в своей комнате</a></div>
+      <div class="rf-heading"><div><h2 id="rf-living-title">Гостиная с Milo</h2><p>Диван Giulio Marelli в современной гостиной.</p></div><a class="button button-dark" href="#room-plan">Примерить в своей комнате</a></div>
       ${mediaMarkup('living')}
     </section>`;
   }
@@ -66,7 +66,7 @@ const RenaissanceFilms = (() => {
       return;
     }
     if (design === 'gallery') {
-      const firstProject=main.querySelector('.gallery-home .gallery-project');
+      const firstProject=main.querySelector('.gallery-film-slot');
       if (firstProject) firstProject.outerHTML=mediaMarkup('regula',{primary:true,customClass:'rf-gallery-hero'});
       const projects=main.querySelector('.gallery-projects');
       if (projects) projects.classList.add('rf-gallery-spread');
@@ -75,14 +75,13 @@ const RenaissanceFilms = (() => {
     }
     const hero=main.querySelector('.hero-media');
     if (hero) hero.innerHTML=mediaMarkup('regula',{primary:true,customClass:'rf-hero-panel'});
-    main.querySelector('.hero-actions')?.insertAdjacentHTML('beforeend','<a class="inline-link" href="#room-plan">Проект по фото</a>');
     after(main.querySelector('.home-stock') || main.firstElementChild,livingSection());
   }
 
   function setPause(root, paused) {
     const button = root.querySelector('.rf-pause');
     button.setAttribute('aria-label',paused?'Продолжить видео':'Поставить видео на паузу');
-    button.firstElementChild.textContent = paused?'▶':'Ⅱ';
+    button.dataset.paused = String(paused);
   }
 
   function finish(root) {
@@ -213,6 +212,7 @@ const RenaissancePlan = (() => {
   let draftSaving=false;
   let storageProblem=false;
   let routeNotice='';
+  let currentStep='';
 
   function storage() {
     if (!database) {
@@ -286,13 +286,21 @@ const RenaissancePlan = (() => {
   }
 
   function page() {
-    return `${pageIntro('Проект по фото','Загрузите снимок комнаты, выберите мебель Renaissance и соберите эскиз с учётом пожеланий.')}
+    return `${pageIntro('Проект по фото','Примерьте мебель Renaissance на фото вашей комнаты.')}
     <div class="shell page-content rp-layout">
+      <nav class="rp-flow" aria-label="Шаги проекта"><ol>
+        <li><button type="button" data-rp-step="photo"><span aria-hidden="true">1</span>Фото</button></li>
+        <li><button type="button" data-rp-step="models"><span aria-hidden="true">2</span>Мебель</button></li>
+        <li><button type="button" data-rp-step="result"><span aria-hidden="true">3</span>Результат</button></li>
+      </ol></nav>
       <section class="rp-workspace" aria-labelledby="rp-stage-title">
         <h2 id="rp-stage-title" tabindex="-1">Ваша комната</h2>
         <div class="rp-stage" id="rp-stage"></div>
         <p class="rp-photo-note" id="rp-photo-note" role="status"></p>
-        <div class="rp-stage-actions">
+        <section id="rp-reference-items" class="rp-reference-items" aria-labelledby="rp-reference-title" hidden>
+          <h3 id="rp-reference-title">Модели в подборке</h3><div id="rp-reference-grid" class="rp-reference-grid"></div>
+        </section>
+        <div class="rp-stage-actions" hidden>
           <button type="button" class="button button-dark" data-rp-action="consult" aria-controls="rp-consult" aria-expanded="false" disabled>Получить подборку и расчёт</button>
           <button type="button" class="button button-outline" data-rp-action="print" disabled>Сохранить или распечатать</button>
           <button type="button" class="button button-outline" data-rp-action="prompt" aria-controls="rp-prompt" aria-expanded="false" disabled>Подготовить запрос для ИИ</button>
@@ -313,9 +321,13 @@ const RenaissancePlan = (() => {
         <div id="rp-print-details" class="rp-print-details"></div>
       </section>
       <section class="rp-settings" aria-label="Настройки проекта">
-        <label class="rp-field"><span>Фото комнаты</span><input type="file" id="rp-file" accept="image/*"></label>
-        <p class="rp-help">Фото обрабатывается в браузере и хранится на этом устройстве.</p>
-        <label class="rp-field"><span>Модели из каталога</span><input id="rp-search" type="search" placeholder="Название, фабрика или артикул" autocomplete="off"></label>
+        <div class="rp-upload-panel" id="rp-photo-step">
+          <button type="button" class="button button-outline" data-rp-action="upload"><span id="rp-upload-label">Добавить фото комнаты</span> ${icon('arrow')}</button>
+          <input type="file" id="rp-file" aria-label="Фото комнаты" accept="image/*" hidden>
+          <p class="rp-help" id="rp-upload-note">Снимите комнату так, чтобы были видны пол и место для мебели.</p>
+        </div>
+        <h2 class="rp-form-heading" id="rp-model-step">Модели из каталога</h2>
+        <input class="rp-search" id="rp-search" type="search" aria-labelledby="rp-model-step" placeholder="Название, фабрика или артикул" autocomplete="off">
         <div id="rp-results" class="rp-results"></div>
         <div id="rp-selection" class="rp-selection"></div>
         <label class="rp-field"><span>Пожелания</span><textarea id="rp-wishes" maxlength="1600" rows="3" placeholder="Например, диван слева, кресло справа, тёплый вечерний свет">${esc(state.wishes)}</textarea></label>
@@ -327,13 +339,11 @@ const RenaissancePlan = (() => {
     </div>`;
   }
 
-  function itemImage(item,{small=false}={}) {
+  function thumbnail(item) {
+    const path=item.image || item.full;
+    if (!path) return '';
     const name=cutouts[item.id];
-    if (name && !small) return {src:RP_CUTOUTS[name],cut:true};
-    const path=(small?item.image:item.full) || item.image || item.full;
-    if (!path) return {src:'',cut:false};
-    const src=previewPath(path) || previewPath(item.image) || (name ? RP_CUTOUTS[name] : source(path));
-    return {src,cut:false};
+    return previewPath(path) || (name ? RP_CUTOUTS[name] : source(path));
   }
 
   function findItems(value) {
@@ -351,7 +361,7 @@ const RenaissancePlan = (() => {
     if (!search || !out) return;
     const items=findItems(search.value);
     out.innerHTML=items.map((item)=>{
-      const {src}=itemImage(item,{small:true});
+      const src=thumbnail(item);
       const saved=state.items.some(({id})=>id===item.id);
       return `<button class="rp-result" type="button" data-rp-add="${item.id}" aria-pressed="${saved}" aria-label="Добавить в эскиз: ${esc(item.name)}">
         ${src?`<img src="${esc(src)}" alt="" loading="lazy">`:'<span class="rp-result-placeholder"></span>'}<span><strong>${esc(item.name)}</strong><small>${esc([item.brand,item.sku].filter(Boolean).join(' · '))}</small></span><b aria-hidden="true">${saved?'✓':'+'}</b>
@@ -369,7 +379,7 @@ const RenaissancePlan = (() => {
           <div><strong>${esc(item.name)}</strong><span>${esc(item.brand || item.sku || '')}</span></div>
           <div class="rp-item-options">
             <label><span>Расположение</span><select data-rp-side="${entry.id}" aria-label="Расположение: ${esc(item.name)}">${Object.entries(positions).map(([key,label])=>`<option value="${key}"${entry.side===key?' selected':''}>${label}</option>`).join('')}</select></label>
-            <label><span>Масштаб</span><input type="range" min="14" max="68" value="${entry.scale}" step="1" data-rp-scale="${entry.id}" aria-label="Масштаб: ${esc(item.name)}"></label>
+            ${cutouts[entry.id]?`<label><span>Масштаб</span><input type="range" min="14" max="68" value="${entry.scale}" step="1" data-rp-scale="${entry.id}" aria-label="Масштаб: ${esc(item.name)}"></label>`:''}
           </div>
           <button class="rp-remove" type="button" data-rp-remove="${entry.id}" aria-label="Убрать: ${esc(item.name)}">×</button>
         </div>`;
@@ -439,31 +449,72 @@ const RenaissancePlan = (() => {
     }
   }
 
+  function updateSteps() {
+    if (currentStep==='result' && (!state.file || !state.items.length)) currentStep='';
+    const current=currentStep || (state.file?'models':'photo');
+    for (const step of document.querySelectorAll('[data-rp-step]')) {
+      if (step.dataset.rpStep===current) step.setAttribute('aria-current','step');
+      else step.removeAttribute('aria-current');
+    }
+    get('#rp-upload-label').textContent=state.file?'Заменить фото комнаты':'Добавить фото комнаты';
+    get('#rp-upload-note').textContent=state.file?'Фото добавлено и хранится на этом устройстве.':'Снимите комнату так, чтобы были видны пол и место для мебели.';
+  }
+
+  function showStep(which) {
+    const target=get({photo:'[data-rp-action="upload"]',models:'#rp-search',result:'#rp-stage-title'}[which]);
+    if (!target) return;
+    if (which==='result' && (!state.file || !state.items.length)) {
+      const first=state.file?'models':'photo';
+      settingsNote(state.file?'Выберите хотя бы одну модель.':'Добавьте фото комнаты.');
+      showStep(first);
+      return;
+    }
+    currentStep=which;
+    updateSteps();
+    if (which!=='models') target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+
+  function drawReferences(items) {
+    const panel=get('#rp-reference-items');
+    panel.hidden=!state.file || !items.length;
+    get('#rp-reference-grid').innerHTML=panel.hidden?'':items.map(({id})=>{
+      const item=byId.get(id);
+      const photo=thumbnail(item);
+      return `<button class="rp-reference" type="button" data-product="${id}" aria-label="Карточка модели: ${esc(item.name)}">
+        ${photo?`<img src="${esc(photo)}" alt="" loading="lazy">`:'<span class="rp-result-placeholder"></span>'}
+        <span><strong>${esc(item.name)}</strong><small>${esc(item.brand || item.sku || '')}</small></span>${icon('arrow')}</button>`;
+    }).join('');
+  }
+
   function drawStage(note) {
     const stage=get('#rp-stage');
     const feedback=get('#rp-photo-note');
     if (!stage || !feedback) return;
+    const references=state.items.filter(({id})=>!cutouts[id]);
+    const overlays=state.items.filter(({id})=>cutouts[id]);
     stage.dataset.tone=state.tone;
     stage.classList.toggle('rp-loaded',Boolean(state.photo));
     if (!state.photo) {
-      stage.innerHTML='<div class="rp-empty-stage"><strong>Добавьте фото комнаты</strong><span>Желательно, чтобы на снимке были видны пол и место для мебели.</span></div>';
+      stage.innerHTML='<div class="rp-empty-stage"><strong>Здесь появится эскиз</strong><span>Загрузите фото комнаты, чтобы начать.</span></div>';
       stage.style.removeProperty('aspect-ratio');
     } else {
       stage.style.aspectRatio=String(state.ratio);
       stage.style.setProperty('--rp-ratio',state.ratio);
       stage.innerHTML=`<img class="rp-room-photo" src="${esc(state.photo)}" alt="Загруженное фото комнаты">
-        ${state.items.map((entry)=>{
+        ${overlays.map((entry)=>{
           const item=byId.get(entry.id);
-          const {src,cut}=itemImage(item);
-          return `<button class="rp-layer ${cut?'rp-cutout':'rp-card-photo'}" type="button" data-rp-position="${entry.id}" style="--rp-x:${entry.x}%;--rp-y:${entry.y}%;--rp-size:${entry.scale}%" aria-label="${esc(item.name)}, перетащите или переместите клавишами со стрелками">
-            ${src?`<img src="${esc(src)}" alt="${esc(item.name)}" draggable="false">`:''}<span>${esc(item.name)}</span></button>`;
+          return `<button class="rp-layer rp-cutout" type="button" data-rp-position="${entry.id}" style="--rp-x:${entry.x}%;--rp-y:${entry.y}%;--rp-size:${entry.scale}%" aria-label="${esc(item.name)}, перетащите или переместите клавишами со стрелками">
+            <img src="${RP_CUTOUTS[cutouts[entry.id]]}" alt="${esc(item.name)}" draggable="false"><span>${esc(item.name)}</span></button>`;
         }).join('')}`;
       wireMovables(stage);
     }
     const canExport=Boolean(state.file && state.items.length);
     for(const action of ['print','prompt','consult']) get(`[data-rp-action="${action}"]`).disabled=!canExport;
-    const plainPhotos=state.items.some(({id})=>!cutouts[id]);
-    feedback.textContent=note || (canExport?(plainPhotos?'Фотографии без вырезки показаны как карточки на снимке.':'Перетащите модели или настройте масштаб. Цветопередача и размеры ориентировочные.'):'');
+    get('.rp-stage-actions').hidden=!canExport;
+    feedback.textContent=note || (overlays.length && canExport?'Перетащите предметы на фото или настройте масштаб.':'');
+    drawReferences(references);
+    updateSteps();
     if (!canExport) {
       get('#rp-prompt').hidden=true;
       get('#rp-consult').hidden=true;
@@ -538,7 +589,8 @@ const RenaissancePlan = (() => {
       if (request!==photoRequest) return;
       if (!jpeg) throw new Error('Empty image');
       setPhoto(jpeg,canvas.width/canvas.height);
-      settingsNote('Фото добавлено. Выберите модели и соберите эскиз.');
+      settingsNote();
+      currentStep='models';
       drawStage();
       void saveDraft();
     } catch {
@@ -585,11 +637,12 @@ const RenaissancePlan = (() => {
         : entry.side;
       if (side) adjustPosition(entry,side);
     }
-    drawStage('Эскиз готов. Расположение и масштаб можно уточнить вручную.');
+    currentStep='result';
+    drawStage(state.items.some(({id})=>cutouts[id])
+      ?'Эскиз готов. Расположение и масштаб можно уточнить вручную.'
+      :'Подборка готова. Фотографии моделей находятся под снимком комнаты.');
     void saveDraft();
-    const heading=get('#rp-stage-title');
-    heading.focus({preventScroll:true});
-    heading.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    showStep('result');
   }
 
   function promptForAi() {
@@ -704,6 +757,7 @@ const RenaissancePlan = (() => {
     state.items=[];
     state.wishes='';
     state.tone='neutral';
+    currentStep='';
     get('#rp-file').value='';
     get('#rp-search').value='';
     get('#rp-wishes').value='';
@@ -755,6 +809,8 @@ const RenaissancePlan = (() => {
     }
   });
   document.addEventListener('click',(event)=>{
+    const step=event.target.closest('[data-rp-step]');
+    if (step) {showStep(step.dataset.rpStep);return;}
     const addControl=event.target.closest('[data-rp-add]');
     if (addControl) {add(Number(addControl.dataset.rpAdd));return;}
     const removeControl=event.target.closest('[data-rp-remove]');
@@ -763,6 +819,7 @@ const RenaissancePlan = (() => {
     if (fromCatalog) {void addFromCatalog(Number(fromCatalog.dataset.rpCatalog));return;}
     const control=event.target.closest('[data-rp-action]');
     switch (control?.dataset.rpAction) {
+      case 'upload': get('#rp-file').click(); break;
       case 'compose': compose(); break;
       case 'clear': clearDraft(); break;
       case 'print':
@@ -797,7 +854,7 @@ const RenaissancePlan = (() => {
     routeNotice='';
   }
   function cardAction(item) {
-    return `<button type="button" class="button button-outline" data-rp-catalog="${item.id}">В проект по фото</button>`;
+    return `<button type="button" class="button button-outline" data-rp-catalog="${item.id}">${cutouts[item.id]?'Примерить в своей комнате':'Добавить в проект по фото'}</button>`;
   }
   return {page,mount,cardAction,restoreDraft};
 })();
